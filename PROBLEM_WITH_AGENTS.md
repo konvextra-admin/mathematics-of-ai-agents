@@ -6,6 +6,8 @@
 Modern frameworks make it easy to connect LLMs to tools, perform task delegation, and automate processes. There is a difference between
 automation and being able to reason precisely about its behavior. Presented below are some small scoped examples to help illustrate some core issues. 
 
+(README link to formal theory here)
+
 ### Example 1 - Hello agents
 
 Consider two coding agents with the same
