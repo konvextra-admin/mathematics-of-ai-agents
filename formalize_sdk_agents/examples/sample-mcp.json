@@ -1,0 +1,37 @@
+{
+  "mcpServers": {
+    "records-db": {
+      "command": "node",
+      "args": ["./mcp-servers/records/index.js"],
+      "env": {
+        "RECORDS_API": "https://example.internal/records"
+      }
+    }
+  },
+  "advertisedTools": {
+    "records-db": [
+      {
+        "name": "read_record",
+        "description": "Fetch one record by id",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "record_id": { "type": "string" }
+          },
+          "required": ["record_id"]
+        }
+      },
+      {
+        "name": "delete_record",
+        "description": "Delete a record by id",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "record_id": { "type": "string" }
+          },
+          "required": ["record_id"]
+        }
+      }
+    ]
+  }
+}

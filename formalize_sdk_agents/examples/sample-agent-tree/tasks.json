@@ -1,0 +1,12 @@
+{
+  "tasks": [
+    {
+      "id": "research",
+      "depends_on": []
+    },
+    {
+      "id": "summarize",
+      "depends_on": ["research"]
+    }
+  ]
+}

@@ -38,13 +38,23 @@ Our model also formalizes context, tools, hooks, skills and MCP servers. The goa
 
 We are building Konvextra Workspace and Studio around natural-language agent construction, migration from existing frameworks and reliable pipeline execution.
 
-## Start Here
+## Formalize and synthesize agents (Cursor)
+
+This repository includes **project skills** and documentation that turn Cursor skills, hooks, tools, MCP server configs, and agent source trees into Konvextra **formal specifications** (`*-formalized.md`) and, optionally, **LangChain or Strands** modules with integration manifests.
+
+**Start with the how-to guide:** [formalize_sdk_agents/README.md](./formalize_sdk_agents/README.md) — step-by-step use of the ten `/formalize-*` and `/synthesize-*` commands, hooks, and the agent tier. Claude Code–style skills are covered as **input examples** only ([CLAUDE_SKILL_EXAMPLE.md](./formalize_sdk_agents/CLAUDE_SKILL_EXAMPLE.md)); this repository does not ship a `.claude/skills/` tree.
+
+If you skip formalization and rely on implicit agent loops, read [PROBLEM_WITH_AGENTS.md](./PROBLEM_WITH_AGENTS.md) for common failure patterns (ordering, completion vs correctness, instructions vs enforcement). For harness-level pitfalls and adapter guidance, see [AI_AGENT_HARNESS.md](./AI_AGENT_HARNESS.md).
+
+## Start Here (theory)
 
 **[KONVEXTRA_AGENTS.md — The Konvextra Agent Model](./KONVEXTRA_AGENTS.md)**
 
-Mathematical definitions, diagrams and Python examples comparing conventional agent implementations with formalized alternatives.
+Mathematical definitions, diagrams and Python examples comparing conventional agent implementations with formalized alternatives. Goal-directed refinement (**W_G**: plan–implement–evaluate with explicit acceptance and budget) is in §2 (Goal-directed workers) and [goal-directed-efsm.md](./formalize_sdk_agents/reference/goal-directed-efsm.md).
 
-The document describes our public mathematical foundations, not Konvextra's internal implementation.
+**[konvextra_ml_analysis](./konvextra_ml_analysis/README.md)** — supervised through RL as **W_G** specializations; ImageNet and RLHF examples; gradient optimizers; differentiable programming vs agent boundaries; runnable code under `konvextra_ml_analysis/examples/` (including [CartPole classic RL vs weight-space](./konvextra_ml_analysis/examples/cartpole/CARTPOLE_W_G.md); install via `examples/requirements.txt`).
+
+[KONVEXTRA_AGENTS.md](./KONVEXTRA_AGENTS.md) describes our public mathematical foundations for agents, not Konvextra's internal product implementation.
 
 ---
 

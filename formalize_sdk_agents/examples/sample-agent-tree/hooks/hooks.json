@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "postToolUse": [
+      {
+        "command": "python formalize_sdk_agents/examples/sample-agent-tree/hooks/audit_hook.py",
+        "matcher": "Shell"
+      }
+    ]
+  }
+}

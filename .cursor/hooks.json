@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeSubmitPrompt": [
+      {
+        "command": "python .cursor/hooks/konvextra-slash-command.py",
+        "matcher": "UserPromptSubmit",
+        "timeout": 15
+      }
+    ]
+  }
+}

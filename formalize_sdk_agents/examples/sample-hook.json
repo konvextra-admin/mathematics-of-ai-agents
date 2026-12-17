@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "postToolUse": [
+      {
+        "command": "formalize_sdk_agents/examples/sample-diagnostic-hook.py",
+        "matcher": "Shell|run_terminal_cmd",
+        "timeout": 10
+      }
+    ]
+  }
+}

@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "commands_md": "formalize_sdk_agents/COMMANDS.md",
+  "commands": {
+    "/formalize-hook": {
+      "skill": ".cursor/skills/formalize-hook/SKILL.md",
+      "stage": "formalize",
+      "component": "hook",
+      "requires_framework": false,
+      "primary_output": "<stem>-formalized.md",
+      "invoke_hint": "/formalize-hook <hooks.json> [hook-script] [--hooks path]",
+      "workflow": [
+        "Ingest hooks.json and every referenced script",
+        "Build formal hook spec (E, g, I) and mapping table",
+        "HiTL: user picks LangChain or Strands before reference code",
+        "Write <stem>-formalized.md beside primary input"
+      ]
+    },
+    "/formalize-skill": {
+      "skill": ".cursor/skills/formalize-skill/SKILL.md",
+      "stage": "formalize",
+      "component": "skill",
+      "requires_framework": false,
+      "primary_output": "<stem>-formalized.md",
+      "invoke_hint": "/formalize-skill <SKILL.md> [optional-output.md]",
+      "workflow": [
+        "Ingest skill markdown completely",
+        "Build EFSM (S, C, Σ, Δ, s0, F) and component mapping",
+        "HiTL: user picks LangChain or Strands before reference code",
+        "Write <stem>-formalized.md using formalize template"
+      ]
+    },
+    "/formalize-tool": {
+      "skill": ".cursor/skills/formalize-tool/SKILL.md",
+      "stage": "formalize",
+      "component": "tool",
+      "requires_framework": false,
+      "primary_output": "<stem>-formalized.md",
+      "invoke_hint": "/formalize-tool <tool.md|.py>",
+      "workflow": [
+        "Ingest tool definition or implementation",
+        "Formalize X, O, guards, and worker attachment",
+        "HiTL: user picks LangChain or Strands before reference code",
+        "Write <stem>-formalized.md beside input"
+      ]
+    },
+    "/formalize-mcp-server": {
+      "skill": ".cursor/skills/formalize-mcp-server/SKILL.md",
+      "stage": "formalize",
+      "component": "mcp-server",
+      "requires_framework": false,
+      "primary_output": "<stem>-formalized.md",
+      "invoke_hint": "/formalize-mcp-server <mcp.json|server.md> [optional-output.md]",
+      "workflow": [
+        "Ingest MCP config/README and tool list",
+        "Build MCP server formal spec and mapping tables",
+        "HiTL: user picks LangChain or Strands before reference code",
+        "Write <stem>-formalized.md beside primary input"
+      ]
+    },
+    "/synthesize-hook": {
+      "skill": ".cursor/skills/synthesize-hook/SKILL.md",
+      "stage": "synthesize",
+      "component": "hook",
+      "requires_framework": true,
+      "primary_output": "<stem>-synthesized.py + <stem>-synthesis.md",
+      "invoke_hint": "/synthesize-hook <stem-formalized.md> --framework langchain|strands [--out-dir]",
+      "workflow": [
+        "Parse flags; validate Hook specification (E, g, I)",
+        "Implement should_act, run_intervention, on_event ingress/egress",
+        "Emit synthesized.py and synthesis.md per framework",
+        "Do not commit unless user asks"
+      ]
+    },
+    "/synthesize-skill": {
+      "skill": ".cursor/skills/synthesize-skill/SKILL.md",
+      "stage": "synthesize",
+      "component": "skill",
+      "requires_framework": true,
+      "primary_output": "<stem>-synthesized.py + <stem>-synthesis.md",
+      "invoke_hint": "/synthesize-skill <stem-formalized.md> --framework langchain|strands [--out-dir]",
+      "workflow": [
+        "Parse flags; validate EFSM sections in formalized file",
+        "Generate framework adapter + worker loop per skill spec",
+        "Write synthesis manifest documenting ingress/egress",
+        "Do not commit unless user asks"
+      ]
+    },
+    "/synthesize-tool": {
+      "skill": ".cursor/skills/synthesize-tool/SKILL.md",
+      "stage": "synthesize",
+      "component": "tool",
+      "requires_framework": true,
+      "primary_output": "<stem>-synthesized.py + <stem>-synthesis.md",
+      "invoke_hint": "/synthesize-tool <stem-formalized.md> --framework langchain|strands [--out-dir]",
+      "workflow": [
+        "Parse flags; validate X, O, and tool specification",
+        "Generate tool_core plus LangChain or Strands bindings",
+        "Wire apply_tool_result egress in synthesis manifest",
+        "Do not commit unless user asks"
+      ]
+    },
+    "/synthesize-mcp-server": {
+      "skill": ".cursor/skills/synthesize-mcp-server/SKILL.md",
+      "stage": "synthesize",
+      "component": "mcp-server",
+      "requires_framework": true,
+      "primary_output": "<stem>-synthesized.py + <stem>-synthesis.md",
+      "invoke_hint": "/synthesize-mcp-server <stem-formalized.md> --framework langchain|strands [--out-dir]",
+      "workflow": [
+        "Parse flags; validate MCP server formal sections",
+        "Generate client/tools wrapper for chosen framework",
+        "Write synthesized module and synthesis manifest",
+        "Do not commit unless user asks"
+      ]
+    },
+    "/formalize-agent": {
+      "skill": ".cursor/skills/formalize-agent/SKILL.md",
+      "stage": "formalize",
+      "component": "agent",
+      "requires_framework": false,
+      "primary_output": "<stem>-agent-formalized.md",
+      "invoke_hint": "/formalize-agent --root <dir> [--files ...] [--kind worker|orchestrator|hybrid] [--framework langchain|strands] [--skip-bootstrap]",
+      "workflow": [
+        "Ingest directory and/or file list; build source inventory",
+        "Discover skill/hook/tool/mcp-server; check formalized and synthesized artifacts",
+        "Bootstrap missing components via /formalize-* and /synthesize-* when allowed (needs --framework)",
+        "Classify worker vs orchestrator vs hybrid; build W and/or G plus component registry",
+        "HiTL for agent reference snippet framework; write <stem>-agent-formalized.md"
+      ]
+    },
+    "/synthesize-agent": {
+      "skill": ".cursor/skills/synthesize-agent/SKILL.md",
+      "stage": "synthesize",
+      "component": "agent",
+      "requires_framework": true,
+      "primary_output": "<stem>-agent-synthesized.py + <stem>-agent-synthesis.md",
+      "invoke_hint": "/synthesize-agent <stem-agent-formalized.md> --framework langchain|strands [--out-dir]",
+      "workflow": [
+        "Parse flags; validate agent formalized sections and registry",
+        "Generate run_agent or run_orchestrator driver with formal-model comments",
+        "Import registry *-synthesized.py modules; write agent synthesis manifest",
+        "Do not commit unless user asks"
+      ]
+    }
+  }
+}

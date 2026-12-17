@@ -192,6 +192,39 @@ Here the control state is `state`, and the extended context includes `code`, `at
 
 **Why this is better:** Under the assumptions that each operation returns and the test function reports honestly, success requires a passing test on the returned code, and the number of repair attempts is bounded. A test failure and an exhausted budget are no longer confused with success. This does not prove the code is bug-free; the result is only as strong as the tests. Production implementations also need explicit handling of exceptions and timeouts.
 
+#### Goal-directed workers (W_G)
+
+Many agents implement **plan → implement → evaluate** refinement: the same finite control states recur while the extended context changes. We make the goal and acceptance explicit:
+
+```text
+W_G = (S, C, Σ, Δ, s₀, F, G, E, B)
+```
+
+| Extension | Role |
+|-----------|------|
+| **G** | Goal specification |
+| **E** | Evaluation function (diagnostics **y**) |
+| **B** | Budget and termination constraints |
+
+A common macro-state set is `S = { PLAN, IMPLEMENT, EVALUATE, SUCCESS, FAILURE }`. Context at iteration t may be written as `c_t = (g, p_t, x_t, y_t, h_t, b_t)` for goal, plan, candidate solution, evaluation, history and remaining budget. Revisiting `PLAN` does not reset the computation: `(PLAN, c_t) ≠ (PLAN, c_{t+1})` when history or candidates have changed.
+
+Separate **evaluation** from **acceptance**. Let `y = E(x, g)` and `A(y, g) ∈ {0, 1}`. Rich diagnostics can accompany rejection.
+
+At **EVALUATE**, a typical branch is:
+
+```text
+Δ(EVALUATE, c, e) =
+  SUCCESS   if A(y, g) = 1
+  PLAN      if A(y, g) = 0 and budget allows another iteration
+  FAILURE   otherwise
+```
+
+This pattern models iterative search over artifacts; it does **not** guarantee improvement of a scalar objective on every step (oscillation, stagnation and wrong metrics are real risks). Optional safeguards include retaining the best-known candidate, stagnation thresholds and hard caps on iterations or cost. See [formalize_sdk_agents/reference/goal-directed-efsm.md](formalize_sdk_agents/reference/goal-directed-efsm.md) for transition tables, an optimization analogy and formalization guidance. Related pitfalls: [PROBLEM_WITH_AGENTS.md](PROBLEM_WITH_AGENTS.md), harness behavior in [AI_AGENT_HARNESS.md](AI_AGENT_HARNESS.md).
+
+**Subsuming evolutionary algorithms and meta-learning.** Population-based evolutionary algorithms, gradient-based meta-learning (inner task adaptation plus outer meta-parameter updates), and non-gradient meta-learning (prompt search, Bayesian optimization, evolutionary tuning of hyperparameters) all instantiate the same **W_G** macro loop: they differ in what **x** and **h_t** contain and in whether **P** / **I** are selection and variation, gradient steps, or model proposals—not in the PLAN → IMPLEMENT → EVALUATE shape with **E**, **A**, and **B**. Harness improvement over successive specifications ℋ_n is another outer loop of this form with trusted evaluation and acceptance; it is unrelated to genetic “evolution” of individuals. Details: [goal-directed-efsm.md — Evolutionary algorithms and meta-learning](formalize_sdk_agents/reference/goal-directed-efsm.md#evolutionary-algorithms-and-meta-learning-specializations).
+
+**Learning paradigms (supervised through RL).** The same skeleton subsumes standard training loops when **θ** is the artifact and **IMPLEMENT** is a trusted optimizer or environment step. Extended write-up: [konvextra_ml_analysis](konvextra_ml_analysis/README.md) (risk minimization, paradigm table, ImageNet / RLHF examples, autodiff through agent components, CartPole classic RL vs weight-space agents).
+
 ### 3. Context, External Context and LLMs
 
 Context is not an auxiliary feature of an agent. In an EFSM, the current control state tells us *where* execution is, while the extended context tells us *what* the worker knows, has observed and is working on. Two invocations of the same worker can occupy the same control state and behave differently because their contexts differ.
