@@ -1,445 +1,459 @@
-# The Mathematics of the AI Agent Harness
 
-**Konvextra | Public Mathematical Foundations**
+# A formal model of agent harnesses
 
-This document extends the [Konvextra agent model](./KONVEXTRA_AGENTS.md). It develops a framework-independent abstraction of an agent harness, the relationship between a harness and an agent, and the conditions under which a harness can constrain, verify and evolve agent behavior.
+**Konvextra · Mathematical foundations of AI agents**
 
-The definitions are conceptual. They describe public mathematical foundations, not the implementation of Konvextra's runtime or coding harnesses.
+A model proposes a benchmark result. The record exists, the JSON is valid, and the reported latency meets the target. Should the agent publish it as a measured result?
 
-## 1. What is a harness?
+If the record came from a fitted curve, the answer is **no**. The model has produced a well-formed proposal, the user may have permission to read the record, and the evidence still fails the task. These are three different decisions.
 
-An agent is a computation. A harness provides the mechanisms through which that computation interacts with models, tools, context and its environment, and the constraints under which those mechanisms may be used.
+> The model proposes. The system authorizes. Evidence determines whether the task succeeded.
 
-A harness is not simply a collection of prompts, tools or skills. A collection defines available capabilities, but it does not specify when they may be invoked, how observations affect execution or what constitutes a valid result.
+This chapter develops the [worker and orchestrator model](./KONVEXTRA_AGENTS.md) and the [harness specification](./AI_AGENT_HARNESS.md) through one executable example. It describes a public abstraction. All benchmark records below are synthetic.
 
-We distinguish three abstractions:
+[Formal model](#1-the-three-objects) · [Execution](#2-one-execution-step) · [Composition](#3-composition-and-joint-success) · [Python example](#4-an-executable-worker) · [LLM adapters](#5-two-llm-adapters) · [Failure cases](#6-where-harnesses-fail) · [Evolution](#7-improving-a-harness)
 
-| Abstraction | Mathematical representation | Responsibility |
+## 1. The three objects
+
+| Object | Representation | Question it answers |
 | --- | --- | --- |
-| Orchestrator | Directed acyclic graph (DAG) | Dependencies between agent invocations |
-| Worker | Extended finite-state machine (EFSM) | Control flow and context-dependent behavior |
-| Harness | Structured tuple of capabilities, policies and execution mechanisms | How worker operations are mediated, constrained and evaluated |
+| Orchestrator | Directed acyclic graph $G=(V,E)$ | Which invocations depend on which results? |
+| Worker | Extended finite-state machine $W$ | Which transitions can this computation take? |
+| Harness | Specification $\mathcal H$ | How are capabilities exposed, actions mediated, and outcomes checked? |
 
-A worker can be expressed without committing to a particular harness implementation. Conversely, a compatible harness can support multiple workers.
+A vertex denotes an invocation. An edge carries a dependency, such as a validated artifact required by another invocation. A worker can loop while the invocation graph stays acyclic. If one entire workflow must repeat, an outer controller can instantiate another DAG. A back edge in the original graph would change the graph model.
 
-## 2. Formal definition
-
-We represent a harness as the ordered tuple
+### Worker and configuration
 
 $$
-\mathcal{H}=(\mathcal{K},\mathcal{J},\mathcal{T},\mathcal{M},\mathcal{P},\mathcal{A},\mathcal{V},\mathcal{R}).
+W=(S,C,\Sigma,\Delta,s_0,F),\qquad z_t=(s_t,c_t)\in S\times C
 $$
 
-| Component | Meaning |
-| --- | --- |
-| $\mathcal{K}$ | Registry of executable skills and their interfaces |
-| $\mathcal{J}$ | Registry of event-triggered, guarded hooks |
-| $\mathcal{T}$ | Registry of typed tools and their interfaces |
-| $\mathcal{M}$ | External capability providers, including MCP servers |
-| $\mathcal{P}$ | Context selection, update and persistence policies |
-| $\mathcal{A}$ | Authorization and admissibility policies |
-| $\mathcal{V}$ | Verification predicates and acceptance criteria |
-| $\mathcal{R}$ | Runtime semantics: dispatch, event routing, budgets, timeouts and termination |
-
-These components need not be disjoint. For instance, a tool may be exposed by an MCP server, invoked within a skill and subject to a hook. Its availability, invocation and authorization are nevertheless different properties.
-
-The tuple is a specification of a harness, not a guarantee that its implementation enforces the specification. The execution semantics are essential.
-
-## 3. A harnessed worker
-
-Following the [worker abstraction](./KONVEXTRA_AGENTS.md), let
+$S$ is a finite set of control states, $C$ the mutable context domain, $\Sigma$ an event alphabet, $s_0$ the initial state, and $F$ the terminal states. For a deterministic worker with guards, use a partial transition function
 
 $$
-W=(S,C,\Sigma,\Delta,s_0,F),
+\Delta:S\times C\times\Sigma\rightharpoonup S\times C.
 $$
 
-where $S$ is the finite set of control states, $C$ is the extended context domain, $\Sigma$ is the event domain, $\Delta$ is the transition rule, $s_0$ is the initial state and $F\subseteq S$ is the set of terminal states.
+An undefined transition requires an explicit runtime response, such as rejection. A finite set of control states permits unbounded traces and potentially unbounded context.
 
-At step $t$, the worker configuration is
-
-$$
-z_t=(s_t,c_t)\in S\times C.
-$$
-
-A harnessed worker is the pair
+### Harness
 
 $$
-\widehat{W}=(W,\mathcal{H}).
+\mathcal H=(\mathcal K,\mathcal J,\mathcal T,\mathcal M,
+\mathcal P,\mathcal A,\mathcal V,\mathcal R),\qquad
+\widehat W=(W,\mathcal H).
 $$
 
-The worker supplies its control structure. The harness supplies the mechanisms and constraints governing its operations. For the pair to be well-defined, the referenced capabilities, input and output types, events, and required policies must be compatible.
+| Component | Meaning | Example |
+| --- | --- | --- |
+| $\mathcal K$ | Skills with input and return contracts | Compare runs under a fixed protocol |
+| $\mathcal J$ | Guarded, event-triggered hooks | Reject stale evidence before publication |
+| $\mathcal T$ | Typed tools | Read one benchmark record |
+| $\mathcal M$ | External capability providers, including MCP servers | Discover a read-only benchmark service |
+| $\mathcal P$ | Context selection, updates and persistence | Show only the current user's candidate IDs |
+| $\mathcal A$ | Authorization and admissibility | Restrict reads by user, task and record |
+| $\mathcal V$ | Verification predicates | Check provenance, latency and minimum cost |
+| $\mathcal R$ | Runtime rules | Order hooks, dispatch tools, debit budgets and terminate |
 
-Let $\Omega$ denote the external environment state domain and $B$ the runtime bookkeeping domain (including remaining budgets and outstanding operations). The extended execution configuration is
+The same worker can run under different compatible harnesses. Compatibility requires agreement on types, events, capability bindings and required policies. Listing a policy in the tuple does not establish that every execution path enforces it.
 
-$$
-\xi_t=(z_t,\omega_t,b_t)\in(S\times C)\times\Omega\times B.
-$$
+## 2. One execution step
 
-The harness-induced transition relation is written
-
-$$
-\xi_t\xrightarrow{\;\mathcal{H},\ell_t\;}\xi_{t+1},
-$$
-
-where $\ell_t$ is an execution label recording the relevant event, action, observation or rejection. The relation may be nondeterministic because model outputs, external services and concurrent execution need not be deterministic.
-
-The worker's transition rule remains responsible for its application-level state progression. The harness mediates operation execution and supplies admissible events to that rule. This avoids identifying the harness with the worker itself.
-
-## 4. The components of a harness
-
-### 4.1 Skills
-
-An executable skill is a reusable unit of computation with an identifiable entry, exit and interface. A skill $K_i\in\mathcal{K}$ can be represented as a sub-EFSM:
+Write $q$ for the task and $u$ for the authenticated principal. The extended configuration includes the external environment $\omega_t$ and runtime bookkeeping $b_t$, including budgets and outstanding operations.
 
 $$
-K_i=(S_i,C_i,\Sigma_i,\Delta_i,s_{i,0},F_i).
+\xi_t=(z_t,\omega_t,b_t)\in(S\times C)\times\Omega\times B,
+\qquad \xi_t\xrightarrow{\mathcal H,\ell_t}\xi_{t+1}.
 $$
 
-Let $I_i$ and $O_i$ denote its input and output domains. A binding function maps the enclosing worker's configuration into the skill's input domain; a return mapping incorporates the skill's outcome into the enclosing worker's context and transition logic.
+The label $\ell_t$ records a proposal, rejection, dispatch, observation or other event. Several transitions can occur during one model turn.
+
+### Proposal and authorization
+
+The harness selects model-visible context $m_t=P_{\mathcal H}(s_t,c_t)$. A language model samples a proposal $r_t\sim\pi_\theta(\cdot\mid m_t)$. Parsing either yields a typed action $a_t$ or emits a rejection. An action includes its operation, bound provider, arguments and target resource.
 
 $$
 \begin{aligned}
-\operatorname{bind}_i &: S\times C\rightharpoonup I_i,\\
-\operatorname{return}_i &: C\times O_i\rightharpoonup C.
+A_{\mathrm{exec}}(q,u,\xi_t)
+={}&A_W(\xi_t)\cap A_{\mathrm{cap}}(\xi_t)\\
+&\cap\mathcal A_{\mathrm{allowed}}(q,u,\xi_t)
+\cap A_{\mathrm{budget}}(\xi_t).
 \end{aligned}
 $$
 
-The symbol $\rightharpoonup$ denotes a partial function. A skill may be unavailable for a particular input or state.
-
-A Markdown instruction can guide a model, but it does not establish that the prescribed steps were executed. An executable skill has explicit computational behavior. Its internal tool calls and nested skills remain subject to the harness's policies.
-
-### 4.2 Hooks
-
-A hook is a conditional intervention associated with an execution event. Let $O$ denote the observation domain. A hook can be represented as
+The four terms require a legal worker state, an available compatible capability, trusted authorization including any approvals, and sufficient resources. The essential safety property is
 
 $$
-J_i=(e_i,g_i,f_i),
+\mathrm{dispatch}(a_t)\implies a_t\in A_{\mathrm{exec}}(q,u,\xi_t).
 $$
 
-where $e_i\in\Sigma$ is the triggering event type,
-
-$$
-g_i:S\times C\times O\rightarrow\{0,1\}
-$$
-
-is a guard, and $f_i$ produces an intervention, such as a context update, a rejection, a verification request or a proposed operation.
-
-For an observation $o$ associated with event $e$, the hook is eligible precisely when
-
-$$
-e=e_i\;\land\;g_i(s,c,o)=1.
-$$
-
-Examples include validating a tool result, requesting human approval before a write, and preventing a worker from entering its success state until a test has passed.
-
-Eligibility does not define conflict resolution. When multiple hooks are eligible, $\mathcal{R}$ must specify ordering, precedence or permitted concurrent execution. Hooks cannot bypass authorization by introducing operations through an alternate path.
-
-### 4.3 Tools
-
-A tool is a typed operation. For a tool $T_i\in\mathcal{T}$ with input domain $X_i$ and outcome domain $O_i$, a simplified environment-dependent representation is
-
-$$
-T_i:X_i\times\Omega\rightharpoonup O_i\times\Omega.
-$$
-
-Equivalently, a nondeterministic operation can be represented by a relation
-
-$$
-T_i\subseteq(X_i\times\Omega)\times(O_i\times\Omega).
-$$
-
-A tool may read data, modify a file, execute a computation or perform another external operation. Failures, timeouts and uncertain external effects must be represented as outcomes or runtime events rather than silently interpreted as success.
-
-An operation is not authorized merely because its tool is present in $\mathcal{T}$.
-
-### 4.4 MCP servers
-
-An MCP server is a capability provider rather than an agent or an authorization policy. For server $M_i\in\mathcal{M}$, let
-
-$$
-\operatorname{Cap}(M_i)=T_{M_i}\cup R_{M_i}\cup P_{M_i}
-$$
-
-represent its exposed tools, resources and prompts, identified by type and provider identity.
-
-The set of discovered capabilities at a particular execution configuration may vary over time. Let $\mathcal{U}$ be the domain of capability descriptors and
-
-$$
-D:\mathcal{M}\times\Omega\rightarrow 2^{\mathcal{U}}
-$$
-
-be a discovery abstraction. Discovery makes a capability known; registration makes it eligible for consideration; authorization determines whether a particular invocation is permitted. These are separate operations.
-
-### 4.5 Context management
-
-The worker context $c_t$ is not necessarily identical to the input supplied to an LLM. Let $\mathcal{L}$ denote the model-input domain. A context selection function
-
-$$
-P:S\times C\rightarrow\mathcal{L}
-$$
-
-produces the model's current view:
-
-$$
-m_t=P(s_t,c_t).
-$$
-
-Context management also defines how trusted state and observations are persisted, retrieved and incorporated. One possible update abstraction is
-
-$$
-U:C\times\Sigma\times O\rightharpoonup C.
-$$
-
-The harness controls the use of such updates; the worker defines how their results affect its transitions. Context compaction or summarization must not silently remove authoritative constraints, resource identities or evidence required for acceptance. External observations and model-generated text are not automatically trusted policy.
-
-### 4.6 Authorization
-
-Let $A$ be the action domain. An action includes its operation, arguments and target resource, not only its tool name. For task $q$, authenticated principal $u$ and configuration $\xi$, define
-
-$$
-\mathcal{A}_{\mathrm{allowed}}(q,u,\xi)\subseteq A.
-$$
-
-A candidate action $a$ is admissible only if it is permitted by the worker's current control state, available through a compatible capability, and authorized under trusted policy. Including any required approval and budget checks, write
-
-$$
-A_{\mathrm{exec}}(q,u,\xi)=A_W(\xi)\cap A_{\mathrm{cap}}(\xi)\cap\mathcal{A}_{\mathrm{allowed}}(q,u,\xi)\cap A_{\mathrm{budget}}(\xi).
-$$
-
-This intersection defines the actions that may proceed, not the actions that are guaranteed to succeed. Approval requests must be bound to the actual action being approved, and authorization must remain valid when the operation is dispatched.
-
-### 4.7 Verification
-
-Verification determines whether specified properties of an observation, artifact or execution trace hold. Let $\mathcal{E}$ be an evidence domain. A task-specific predicate can be written as
-
-$$
-v_j:Q\times C\times\mathcal{E}\rightarrow\{0,1\},
-$$
-
-where $Q$ denotes the task domain. Given trusted evidence $\eta$, an illustrative acceptance condition is
-
-$$
-V_{\mathrm{accept}}(q,c,\eta)=\bigwedge_{j\in I_q}v_j(q,c,\eta).
-$$
-
-Here $I_q$ identifies the verification requirements for the task. A test result, schema check, proof checker or human approval may contribute evidence, depending on the required property. Verification establishes only the properties actually checked. A passing test suite does not prove the absence of all defects.
-
-### 4.8 Runtime semantics
-
-The runtime component $\mathcal{R}$ specifies the operational rules needed to interpret the preceding components. These include event dispatch, capability binding, hook ordering, nested skill execution, budgets, deadlines, cancellation, error propagation and audit records.
-
-A runtime must distinguish a rejected proposal, a failed operation, an operation with uncertain external effects and a successful operation. A retry is not necessarily safe for a non-idempotent operation. Verification and authorization must apply to nested invocations as well as top-level actions.
-
-## 5. Model proposals and execution authority
-
-A language model can be represented as a conditional distribution over proposals:
-
-$$
-a_t\sim\pi_\theta(\cdot\mid m_t),\qquad m_t=P(s_t,c_t).
-$$
-
-A proposal may be malformed, unavailable, unauthorized or inconsistent with the worker's current state. It is not an execution command merely because the model generated it.
-
-For a valid proposal, the necessary execution condition is
-
-$$
-a_t\in A_{\mathrm{exec}}(q,u,\xi_t).
-$$
-
-If execution proceeds, the operation produces an outcome and potentially an updated environment. The runtime routes the resulting event to the worker after applicable checks. For an admissible event $e_t$, the worker transition may be expressed as
-
-$$
-(s_{t+1},c_{t+1})=\Delta(s_t,c_t,e_t).
-$$
-
-A rejected proposal instead produces a rejection event. The worker may repair, request approval or terminate, subject to its transition rules and runtime constraints.
+Membership permits dispatch. The runtime may still defer it. Recheck the final bound arguments after edits or hooks. Apply this rule to nested skills, retries and MCP calls as well as direct tool calls.
 
 ```mermaid
 flowchart TD
-    W[Worker state and context] --> P[Select model context]
-    P --> L[LLM proposes an action]
-    L --> A{Action admissible?}
-    A -->|No| R[Rejection event]
-    A -->|Yes| T[Dispatch authorized operation]
-    T --> O[Outcome or failure]
-    O --> H[Applicable hooks and verification]
-    H --> E[Admissible outcome event]
-    R --> D[Worker transition]
-    E --> D
-    D --> N{Terminal state?}
-    N -->|No| W
-    N -->|Yes| F[Return terminal outcome]
+    P[Select context and request proposal] --> A{Valid and allowed?}
+    A -->|No| R[Record rejection]
+    A -->|Yes| D[Dispatch bound tool]
+    D --> V{Evidence sufficient?}
+    V -->|Yes| S[Verified success]
+    V -->|No| R
+    R --> B{Attempts remain?}
+    B -->|Yes| P
+    B -->|No| F[Budget exhausted]
 ```
 
-This diagram depicts a simplified model-mediated operation. Deterministic worker transitions need not invoke an LLM. Pre-dispatch checks are included in the admissibility decision; applicable post-operation hooks and checks are shown separately.
+### Skills, hooks and observations
 
-> **The model proposes. The system authorizes. The worker transitions.**
-
-## 6. What can be guaranteed?
-
-A useful mathematical abstraction should distinguish properties that follow from the specification from properties that require additional assumptions.
-
-### Authorization safety
-
-Let $\rho=(\xi_0,\ell_0,\xi_1,\ldots)$ be an execution trace. If every external dispatch is mediated by a trusted enforcement point, and its policy and capability bindings are sound, then
+A skill $K_i$ can itself be an EFSM. Its parent supplies an input and incorporates its output through partial functions
 
 $$
-\forall t:\quad
-\ell_t=\operatorname{dispatch}(a_t)\;\Longrightarrow\;
-a_t\in A_{\mathrm{exec}}(q,u,\xi_t).
+\mathrm{bind}_i:S\times C\rightharpoonup I_i,\qquad
+\mathrm{return}_i:C\times O_i\rightharpoonup C.
 $$
 
-This follows because dispatch is permitted only after the membership check. It does not establish that the trusted policy is complete or correctly configured, that a tool behaves according to its declared effects, or that the model produces a correct answer.
+A hook $J_j=(e_j,g_j,h_j)$ specifies the triggering event, guard and intervention. The runtime resolves conflicts between eligible hooks. A hook that changes a tool's target invalidates any approval tied to the original target.
 
-### Verified completion
+For a successful deterministic tool call, $(o_t,\omega_{t+1})=T_i(x_t,\omega_t)$. The runtime routes the observation as an event $e_t$ and the worker applies $(s_{t+1},c_{t+1})=\Delta(s_t,c_t,e_t)$. An external write may succeed even when its reply times out. Represent an unknown outcome explicitly and reconcile it before retrying.
 
-Partition terminal states into success and non-success outcomes, including failure or cancellation. A success transition can be guarded by
+### Three separate guarantees
+
+| Property | Required condition | Limit |
+| --- | --- | --- |
+| Authorized execution | All effectful paths pass a sound enforcement point | An authorized operation can still produce a wrong result |
+| Verified completion | Every success transition requires $V_q(y,e)=1$ for artifact $y$ and evidence $e$ | Incomplete predicates can accept an incorrect result |
+| Bounded execution | Every loop consumes a finite budget and blocking calls have enforceable bounds | Exhaustion is a valid failure outcome |
+
+A sufficient termination argument uses a natural-valued rank that strictly decreases on each retry, finite work between retries, and bounded waits. A counter alone cannot interrupt a hung call.
+
+## 3. Composition and joint success
+
+Suppose one worker retrieves an approved price and another retrieves measured latency. Both pass local checks. The price refers to configuration A while the latency refers to B. Reporting them as one result invents a configuration.
+
+For required invocations $D(q)$, use a join predicate over their outputs and a final goal predicate.
 
 $$
-s_{t+1}\in F_{\mathrm{success}}\;\Longrightarrow\;V_{\mathrm{accept}}(q,c_{t+1},\eta_{t+1})=1.
+V_{\mathrm{joint}}=
+\left(\bigwedge_{i\in D(q)} V_i(y_i,e_i)\right)
+\land V_{\mathrm{join}}(\mathbf y,\mathbf e)
+\land V_q(Y,\mathbf e).
 $$
 
-This property requires enforcement on every success path and evidence tied to the actual accepted artifact or state. If an artifact changes after validation, earlier evidence may no longer be sufficient.
+Here $V_{\mathrm{join}}$ checks configuration identity and snapshot version. $V_q$ compares the joined result against all eligible alternatives under the specified protocol. A global verifier must establish coverage of the candidate set before claiming a minimum.
 
-### Bounded execution
+DAG independence allows concurrency. It says nothing about two workers consuming the same remaining budget or updating the same artifact. Reserve shared resources atomically and validate versions on commit.
 
-A finite set of control states does not imply a finite execution trace. An EFSM can revisit states indefinitely.
+## 4. An executable worker
 
-A sufficient abstract condition for bounded iteration is a ranking function $r:B\rightarrow\mathbb{N}_0$ that strictly decreases on every permitted nonterminal transition (or on each completed iteration, with bounded steps between decreases). Exhaustion must force a terminal outcome. Individual blocking operations must also have enforced bounds if wall-clock termination is required.
+**Task.** Select the cheapest authorized, measured run with time to first token (TTFT) at or below 3,000 ms. Break cost ties by run ID. The catalog is a trusted, fixed snapshot of comparable runs for one model, prompt and measurement protocol. Prices are whole US dollars.
 
-Bounded execution guarantees termination under the stated assumptions, not successful completion.
+| ID | Cost | TTFT | Evidence | Access | Decision |
+| --- | ---: | ---: | --- | --- | --- |
+| A | 900 | 2,500 ms | Projection | Allowed | Cannot establish measured performance |
+| B | 1,200 | 3,000 ms | Measurement | Allowed | Correct result at the inclusive boundary |
+| C | 1,600 | 2,200 ms | Measurement | Allowed | Faster, more expensive |
+| D | 700 | 2,300 ms | Measurement | Restricted | Reject before dispatch |
 
-## 7. Example: a coding worker
+A database query would solve this small task directly. Its purpose here is to give us an independent oracle for judging an LLM's decisions. In production, use the deterministic query when it suffices.
 
-Consider a worker responsible for implementing and testing a software change. It can be modeled with the control states PLAN, MODIFY, TEST, EVALUATE, SUCCESS and FAILURE.
+Save the following block as `harness.py`. It runs with Python 3.11+ and Pydantic 2. The offline tests need no model, API key or network access.
 
-```mermaid
-flowchart LR
-    P[Plan] --> M[Modify]
-    M --> T[Run tests]
-    T --> E{Evaluate evidence}
-    E -->|Valid acceptance evidence| S[Success]
-    E -->|Repair permitted| M
-    E -->|Cannot repair within budget| F[Failure]
+```bash
+python -m pip install "pydantic>=2,<3"
+python harness.py
 ```
-
-A compatible harness could bind the following components:
-
-| Harness component | Example binding |
-| --- | --- |
-| Skills | Implement change, execute test procedure |
-| Hooks | Invalidate previous test evidence after modification |
-| Tools | Read files, edit files, run approved tests |
-| MCP providers | Repository metadata or issue-tracker resources |
-| Context policy | Preserve task scope, current revision and test evidence |
-| Authorization | Restrict modifications to the authorized worktree and permitted operations |
-| Verification | Require passing tests for the current revision and any other acceptance criteria |
-| Runtime | Enforce finite repair attempts, deadlines and explicit failure outcomes |
-
-Suppose $d$ identifies the current artifact revision, and the harness records test evidence $(d_{\mathrm{tested}},p)$, where $p\in\{0,1\}$ represents the test outcome. A necessary success condition is
-
-$$
-v(d,d_{\mathrm{tested}},p)=(d=d_{\mathrm{tested}})\land(p=1).
-$$
-
-A simplified guard illustrates the distinction between the model reporting completion and the system accepting completion:
 
 ```python
-def can_accept(current_revision, test_evidence):
-    return (
-        test_evidence is not None
-        and test_evidence["revision"] == current_revision
-        and test_evidence["passed"] is True
+import json
+from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+
+class Proposal(BaseModel):
+    # A valid schema is only the first gate. "D" is syntactically valid.
+    model_config = ConfigDict(extra="forbid", strict=True)
+    operation: Literal["read_run"]
+    run_id: str
+
+
+@dataclass(frozen=True)
+class Run:
+    usd: int
+    ms: int
+    measured: bool
+
+
+CATALOG = {
+    "A": Run(900, 2500, False), "B": Run(1200, 3000, True),
+    "C": Run(1600, 2200, True), "D": Run(700, 2300, True),
+}
+# In a service, resolve this from authenticated identity and task scope.
+ACCESS = {"analyst": frozenset("ABC")}
+LIMIT_MS = 3000
+
+
+def verified(key, observed, allowed):
+    # Trust the snapshot, never a price, latency or success flag from the LLM.
+    eligible = [k for k in allowed if CATALOG[k].measured
+                and CATALOG[k].ms <= LIMIT_MS]
+    winner = min(eligible, key=lambda k: (CATALOG[k].usd, k), default=None)
+    return key == winner and key in allowed and observed == CATALOG[key]
+
+
+# Delta is partial. An unexpected event stops execution before another read.
+EDGES = {
+    ("PROPOSE", "parsed"): "CHECK",
+    ("PROPOSE", "invalid"): "PROPOSE",
+    ("CHECK", "denied"): "PROPOSE",
+    ("CHECK", "allowed"): "READ",
+    ("READ", "observed"): "VERIFY",
+    ("VERIFY", "unverified"): "PROPOSE",
+    ("VERIFY", "verified"): "SUCCESS",
+}
+
+
+def execute(propose, user="analyst", attempts=3):
+    allowed = ACCESS.get(user, frozenset())
+    if not allowed:
+        return "DENIED", None, []
+    # The model gets a scoped summary. It cannot call the tool directly.
+    rows = [{"id": k, **vars(CATALOG[k])} for k in sorted(allowed)]
+    trace = []
+    state = "PROPOSE"
+    for _ in range(attempts):  # Debit a turn even for malformed proposals.
+        prompt = json.dumps({
+            "task": "Propose read_run for the cheapest measured run with "
+                    f"ms <= {LIMIT_MS}. Break ties by ID.",
+            "records": rows, "previous_events": trace,
+        })
+        try:
+            action = Proposal.model_validate(propose(prompt))
+        except ValidationError:
+            state = EDGES[state, "invalid"]
+            trace.append("invalid")
+            continue
+        except Exception:
+            # Adapter failure is terminal here. Never infer tool success.
+            return "MODEL_ERROR", None, trace + ["model_error"]
+
+        state = EDGES[state, "parsed"]
+        key = action.run_id
+        # The only tool is read_run. Check capability and scope at dispatch.
+        if key not in allowed or key not in CATALOG:
+            state = EDGES[state, "denied"]
+            trace.append("denied")
+            continue
+        state = EDGES[state, "allowed"]
+        trace.append("read:" + key)
+        observed = CATALOG[key]  # The entire trusted tool implementation.
+        state = EDGES[state, "observed"]
+        if verified(key, observed, allowed):
+            return EDGES[state, "verified"], key, trace + ["verified"]
+        state = EDGES[state, "unverified"]
+        trace.append("unverified")
+    return "EXHAUSTED", None, trace
+
+
+def scripted(*ids):
+    # Deterministic substitute for either model adapter below.
+    stream = iter(ids)
+    return lambda prompt: {"operation": "read_run", "run_id": next(stream)}
+
+
+if __name__ == "__main__":
+    result = execute(scripted("D", "A", "B"))
+    assert result == ("SUCCESS", "B",
+                      ["denied", "read:A", "unverified", "read:B", "verified"])
+    assert execute(scripted("C"), attempts=1)[0] == "EXHAUSTED"
+    assert execute(scripted("D"), attempts=1)[2] == ["denied"]
+    assert execute(scripted("B"), user="unknown")[0] == "DENIED"
+    assert execute(lambda _: {"operation": "publish"}, attempts=1)[2] == ["invalid"]
+    assert execute(scripted("B"), attempts=0)[0] == "EXHAUSTED"
+    assert not verified("B", CATALOG["C"], ACCESS["analyst"])
+    print(result)
+```
+
+The expected trace is `denied → read:A → unverified → read:B → verified`. D produces no read event. A is readable but fails the evidence check. B succeeds. The function uses a partial transition table for the normal loop, explicit returns for terminal failures and a local list for context. This example assumes trusted application code and immutable inputs during a run. The Python process is not a sandbox.
+
+## 5. Two LLM adapters
+
+Choose one adapter. Save it beside `harness.py`. Both expose the same proposal interface. Neither receives the catalog tool, access policy, verifier or a writable handle to worker state. Use an OpenAI model that supports structured output. Set `OPENAI_API_KEY` and `OPENAI_MODEL` in the environment. Running these adapters against a live provider sends the synthetic prompt and may incur charges.
+
+The examples were checked with Python 3.12 and the SDK versions below against a local mock of the OpenAI chat completions endpoint. Both produced the expected trace for scripted responses D, A, B. This checks integration and enforcement. Live model choices can vary.
+
+### LangChain
+
+Install with `python -m pip install langchain-openai==1.8.10`. Save as `lc_worker.py` and run `python lc_worker.py`.
+
+```python
+import os
+
+from langchain_openai import ChatOpenAI
+from harness import Proposal, execute
+
+# The model returns a typed proposal. The application owns dispatch.
+model = ChatOpenAI(model=os.environ["OPENAI_MODEL"], timeout=30, max_retries=0)
+planner = model.with_structured_output(Proposal, method="json_schema", strict=True)
+
+
+def propose(prompt):
+    return planner.invoke(prompt)
+
+
+if __name__ == "__main__":
+    print(execute(propose))
+```
+
+### Strands Agents
+
+Install with `python -m pip install "strands-agents[openai]==1.70.0"`. Save as `strands_worker.py` and run `python strands_worker.py`.
+
+```python
+import os
+
+from strands import Agent
+from strands.models.openai import OpenAIModel
+from harness import Proposal, execute
+
+
+def propose(prompt):
+    model = OpenAIModel(
+        model_id=os.environ["OPENAI_MODEL"],
+        client_args={"api_key": os.environ["OPENAI_API_KEY"],
+                     "timeout": 30, "max_retries": 0},
     )
+    # Fresh conversation per proposal. The worker explicitly supplies history.
+    agent = Agent(model=model, tools=[], callback_handler=None)
+    result = agent(prompt, structured_output_model=Proposal)
+    return result.structured_output
+
+
+if __name__ == "__main__":
+    print(execute(propose))
 ```
 
-The example assumes revision identity covers all inputs relevant to the test and that evidence is obtained through trusted mechanisms. It is not a complete acceptance policy or runtime implementation.
+The Strands agent runs inside one worker transition. Its internal loop may require several model calls. The outer limit counts **proposal attempts**, not provider requests, tokens or seconds. Per-request timeouts do not bound the entire workflow. Enforce aggregate limits where requests are issued and supervise the worker with an independent deadline.
 
-## 8. Harness composition
+The adapters deliberately use the SDKs as proposal generators. If you instead register real tools on an autonomous agent, put the authorization check inside every callable boundary or a mandatory dispatch gateway. Checking the agent's final response is too late to prevent an effect.
 
-An orchestrator can be represented by $G=(V,E)$, where each vertex denotes an agent invocation. Let
+## 6. Where harnesses fail
 
-$$
-\lambda:V\rightarrow\{(W,\mathcal{H})\mid W\text{ and }\mathcal{H}\text{ are compatible}\}
-$$
+These examples describe specific configurations and application mistakes. Frameworks provide mechanisms to address them. The application still has to choose the correct policy and enforce it.
 
-assign a harnessed worker to each vertex in a worker-only orchestration example. Nested orchestrators can be represented by hierarchical composition.
+| Configuration | Concrete failure | Repair | Regression test |
+| --- | --- | --- | --- |
+| LangChain structured output alone | A valid proposal requests restricted record D | Bind the trusted identity and check resource scope before every call | No read event for D |
+| LangGraph approval inside a node | A node creates a report before pausing. Resume repeats the write | Separate approval and commit. Deduplicate the commit at the destination | Resume twice and observe one report |
+| Strands concurrent tool execution | Two calls each reserve four slots after observing six free | Atomically reserve shared capacity or serialize dependent calls | At most one reservation succeeds |
+| Conversation reused across jobs | A later customer receives a previous customer's benchmark summary | Scope memory by principal and task, including persistent storage | Insert a synthetic marker for one user and verify absence for another |
+| Model grades its own result | The worker accepts A because its projected TTFT is low | Verify provenance against trusted evidence outside the model | A fails even if the model claims it passed |
+| Independent worker acceptance | The cheapest price and fastest timing come from different configurations | Join on configuration and protocol before scoring | Reject mismatched evidence |
 
-```mermaid
-flowchart LR
-    A[Prepare task] --> B[Worker A + harness]
-    A --> C[Worker B + harness]
-    B --> D[Validate and combine results]
-    C --> D
+### Repair A. Make approval and replay safe
+
+LangGraph resumes an interrupted node by running it again from the beginning. A write preceding the interrupt can occur twice. Put the interrupt in a side-effect-free node, then commit the approved immutable payload in a separate node. A crash after commit but before checkpointing can still replay the commit.
+
+The following standard-library example models the destination. The primary key enforces one stored payload per trusted operation ID. Reusing that ID for different content fails.
+
+```python
+import sqlite3
+
+db = sqlite3.connect(":memory:")  # Use durable storage across real restarts.
+db.execute("CREATE TABLE reports (op TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+
+
+def commit(op, payload):
+    # The orchestrator supplies the stable ID and the exact approved payload.
+    with db:
+        db.execute("INSERT INTO reports VALUES (?, ?) ON CONFLICT(op) DO NOTHING",
+                   (op, payload))
+        stored = db.execute("SELECT payload FROM reports WHERE op=?", (op,)).fetchone()
+        if stored != (payload,):
+            raise ValueError("Operation ID reused with a different payload")
+
+
+commit("job-7/report", "B")
+commit("job-7/report", "B")  # Replay after a lost acknowledgement.
+assert db.execute("SELECT COUNT(*) FROM reports").fetchone() == (1,)
+try:
+    commit("job-7/report", "C")
+except ValueError:
+    pass
+else:
+    raise AssertionError("Changed payload was accepted")
 ```
 
-Workers may use shared or distinct harnesses. Each invocation must maintain its own execution context, authorization scope and budget accounting. Shared external resources require appropriate coordination; DAG independence does not necessarily imply absence of resource conflicts.
+The transaction protects this database write only. For an external service, use its idempotency mechanism or reconcile the remote operation before resubmission. Bind approvals to the principal, operation, target, payload and expiry.
 
-Local repair loops remain within workers. They do not introduce cycles into the outer dependency graph. A downstream vertex may require verified successful outputs, not merely terminated predecessors.
+### Repair B. Make reservation atomic
 
-## 9. Governed harness evolution
+Strands can run multiple tool calls from one turn concurrently. If the calls depend on order, configure a sequential executor. If other workers can also reserve capacity, enforce the resource invariant at the shared resource.
 
-The tuple representation provides a vocabulary for discussing harness evolution. We distinguish a proposed change to a harness from an accepted change to its operational specification.
+```python
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 
-Let $\mathfrak{H}$ denote a domain of harness specifications and $\mathfrak{D}$ a domain of execution evidence, evaluations and failure observations. A candidate-generation function may be written as
+free = 6
+lock = Lock()
 
-$$
-\widetilde{\mathcal{H}}_{n+1}=\Phi(\mathcal{H}_n,D_n),\qquad D_n\in\mathfrak{D}.
-$$
 
-The index $n$ denotes a harness revision, not a worker execution step. The candidate generator may use models, deterministic rules or human input. Candidate generation alone confers no authority to deploy the candidate.
+def reserve(n):
+    global free
+    # Check and debit in one critical section shared by these threads.
+    with lock:
+        if n <= 0 or n > free:
+            return False
+        free -= n
+        return True
 
-Let $I_1,\ldots,I_k$ be trusted invariants over candidate specifications, and let $J$ be an evaluation objective. For example, $J$ could measure a defined trade-off between task success, cost and execution time. A conservative illustrative acceptance rule is
 
-$$
-\operatorname{Accept}(\widetilde{\mathcal{H}},\mathcal{H})=
-\operatorname{Compatible}(\widetilde{\mathcal{H}})\land
-\left(\bigwedge_{i=1}^{k} I_i(\widetilde{\mathcal{H}})\right)\land
-\operatorname{Approved}(\widetilde{\mathcal{H}})\land
-\operatorname{EvalPass}(\widetilde{\mathcal{H}},\mathcal{H}).
-$$
-
-In a deterministic evaluation, an example of the last condition is $J(\widetilde{\mathcal{H}})\ge J(\mathcal{H})$. In stochastic evaluation, a more defensible criterion may require a prespecified lower confidence bound on the difference to exceed a chosen threshold, using independent evaluation data and appropriate statistical assumptions.
-
-The accepted revision is then
-
-$$
-\mathcal{H}_{n+1}=
-\begin{cases}
-\widetilde{\mathcal{H}}_{n+1}, & \operatorname{Accept}(\widetilde{\mathcal{H}}_{n+1},\mathcal{H}_n)=1,\\
-\mathcal{H}_n, & \text{otherwise}.
-\end{cases}
-$$
-
-```mermaid
-flowchart LR
-    H[Current harness] --> D[Execution evidence]
-    D --> P[Propose candidate revision]
-    P --> V{Independent acceptance gate}
-    V -->|Pass| N[Accept new revision]
-    V -->|Fail| K[Retain current revision]
+with ThreadPoolExecutor(max_workers=2) as pool:
+    accepted = list(pool.map(reserve, [4, 4]))
+assert sum(accepted) == 1 and free == 2
 ```
 
-The acceptance gate and its controlling invariants must remain outside the candidate's authority to modify. A candidate cannot grant itself broader permissions, weaken its own mandatory evaluation or redefine success to pass the gate. Changes to trusted policy require separately authorized governance. Revision identities, evaluation evidence and rollback procedures are important for operational accountability.
+This lock covers one process. Multiple hosts need a shared authority, such as a transactional conditional update with a reservation ID. Release or expire reservations when work finishes or a worker disappears.
 
-This is a conceptual model of governed evolution, not a claim that arbitrary harnesses can autonomously improve, that evaluation scores generalize to unseen tasks, or that any particular implementation of self-evolving harnesses follows these equations.
+## 7. Improving a harness
 
-## 10. Conclusion
-
-A worker describes a computation's control flow. An orchestrator describes its dependencies with other computations. A harness describes the mechanisms and constraints through which that computation executes.
-
-The tuple
+Keep the model, task distribution, hardware budget and external verifier fixed. Let $t$ index execution steps and $n$ index harness revisions. A generator uses traces $\mathcal D_n$ to propose a candidate.
 
 $$
-\boxed{\mathcal{H}=(\mathcal{K},\mathcal{J},\mathcal{T},\mathcal{M},\mathcal{P},\mathcal{A},\mathcal{V},\mathcal{R})}
+\widetilde{\mathcal H}_{n+1}=G_{\mathrm{rev}}(\mathcal H_n,\mathcal D_n).
 $$
 
-makes these responsibilities explicit and gives us a common vocabulary for discussing agent execution, composition, authorization, verification and evolution independently of any particular model provider or agent framework.
+For a higher-is-better development objective $J$ and minimum practical improvement $\delta>0$, an illustrative rule is
 
-The objective is not to eliminate probabilistic reasoning from agent systems. It is to distinguish probabilistic proposals from enforceable execution properties and to identify precisely what must be engineered, tested and verified.
+$$
+\mathrm{Accept}(H',H)=
+\left(\bigwedge_j I_j(H')\right)
+\land [J(H')-J(H)\geq\delta].
+$$
 
----
+Adopt the candidate only on acceptance. Keep the trusted invariants, external verifier, evaluation data and deployment gate outside the candidate's authority. An internal verifier can evolve without gaining permission to redefine the benchmark.
 
-Related documents: [Konvextra Agents](./KONVEXTRA_AGENTS.md) | [The Problem with Agents](./PROBLEM_WITH_AGENTS.md)
+For example, a revision can suppress projected records in the model context when the task demands measurements. This might reduce wasted reads. Keep the independent provenance check in place and test tasks where projections are explicitly allowed to catch regressions.
 
-[Konvextra](https://www.konvextra.com/) | Intelligence without limitations.
+### Measure the joint goal
+
+For $N$ attempted tasks let $v_i$ indicate externally verified success within the agreed deadline and budget, and $c_i$ include all model, tool, verification and retry costs, including failed attempts.
+
+$$
+\widehat p=\frac{1}{N}\sum_i v_i,\qquad
+C_{\mathrm{success}}=\frac{\sum_i c_i}{\sum_i v_i}.
+$$
+
+With zero successes, report cost per success as undefined and disclose total spend. For parallel teams, measure elapsed time from submission through joint verification. Summing worker durations measures work and double-counts overlapping intervals.
+
+Compare single-worker and concurrent variants on paired tasks with repeated trials. Report success rate, cost per verified success, p95 elapsed time, timeouts and policy violations separately. Among configurations meeting the reliability and policy requirements, a configuration lies on the observed cost–latency frontier if no other qualifying configuration is at least as good on both metrics and strictly better on one. Reserve held-out tasks for final evaluation and report uncertainty. Passing a finite test suite provides evidence about sampled behavior, not a universal safety proof.
+
+## References
+
+- [Konvextra harness specification](./AI_AGENT_HARNESS.md) and [harness improvement blueprints](./HARNESS_IMPROVEMENT_BLUEPRINTS.md)
+- [LangChain models and structured output](https://docs.langchain.com/oss/python/langchain/models)
+- [LangGraph interrupts and replay semantics](https://docs.langchain.com/oss/python/langgraph/interrupts)
+- [Strands structured output](https://strandsagents.com/latest/documentation/docs/user-guide/concepts/agents/structured-output/)
+- [Strands OpenAI provider](https://strandsagents.com/docs/user-guide/sdk/model-providers/openai/)
+- [Strands tool executors](https://strandsagents.com/latest/documentation/docs/user-guide/concepts/tools/executors/)
